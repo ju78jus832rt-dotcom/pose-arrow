@@ -5,74 +5,126 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>PoseArrow - 智慧構圖相機</title>
+  <title>PoseArrow V2</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; touch-action: none; }
     body, html { width: 100%; height: 100%; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
     
-    #camera-stream { position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
-    #overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+    #camera-wrapper { position: fixed; inset: 0; overflow: hidden; z-index: 1; }
+    #camera-stream { width: 100%; height: 100%; object-fit: cover; transform-origin: center center; transition: transform 0.05s linear; }
     
-    .grid-line { position: absolute; background: rgba(255, 255, 255, 0.2); }
+    #overlay { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+    
+    .grid-line { position: absolute; background: rgba(255, 255, 255, 0.25); }
     .v-1 { left: 33.33%; top: 0; width: 1px; height: 100%; }
     .v-2 { left: 66.66%; top: 0; width: 1px; height: 100%; }
     .h-1 { top: 33.33%; left: 0; width: 100%; height: 1px; }
     .h-2 { top: 66.66%; left: 0; width: 100%; height: 1px; }
 
+    .golden-dot {
+      position: absolute; width: 10px; height: 10px; border-radius: 50%;
+      background: #00ffcc; box-shadow: 0 0 8px #00ffcc;
+      transform: translate(-50%, -50%); display: none;
+    }
+    .dot-1 { left: 33.33%; top: 33.33%; }
+    .dot-2 { left: 66.66%; top: 33.33%; }
+    .dot-3 { left: 33.33%; top: 66.66%; }
+    .dot-4 { left: 66.66%; top: 66.66%; }
+
+    #head-space-line {
+      position: absolute; top: 32%; left: 10%; width: 80%;
+      border-top: 1px dashed rgba(255, 255, 255, 0.5);
+      text-align: center; padding-top: 4px; font-size: 11px; color: rgba(255, 255, 255, 0.75);
+    }
     #foot-line {
-      position: absolute; bottom: 16%; left: 10%; width: 80%;
+      position: absolute; bottom: 18%; left: 10%; width: 80%;
       border-bottom: 2px dashed #00ffcc;
       text-align: center; padding-bottom: 4px;
       font-size: 13px; font-weight: 600; color: #00ffcc;
-      text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+      text-shadow: 0 1px 4px #000;
     }
 
+    #forced-perspective-layer { position: absolute; inset: 0; display: none; }
+    .fp-big-box {
+      position: absolute; bottom: 20%; left: 8%; width: 42%; height: 48%;
+      border: 2px dashed #ffaa00; border-radius: 16px;
+      display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px;
+      color: #ffaa00; font-size: 12px; font-weight: bold; background: rgba(255,170,0,0.08);
+    }
+    .fp-small-box {
+      position: absolute; bottom: 38%; right: 14%; width: 22%; height: 28%;
+      border: 2px dashed #00ffcc; border-radius: 12px;
+      display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px;
+      color: #00ffcc; font-size: 11px; font-weight: bold; background: rgba(0,255,204,0.08);
+    }
+
+    #pose-svg-container {
+      position: absolute; bottom: 18%; left: 50%; transform: translateX(-50%);
+      width: 240px; height: 420px; display: none; justify-content: center; align-items: flex-end;
+      transition: transform 0.2s ease;
+    }
+    #pose-svg-container svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.8)); }
+
     #level-bar {
-      position: absolute; top: 50%; left: 50%; width: 140px; height: 2px;
-      background: #ffaa00; transform: translate(-50%, -50%);
-      transition: background-color 0.2s;
+      position: absolute; top: 50%; left: 50%; width: 120px; height: 2px;
+      background: #ffaa00; transform: translate(-50%, -50%); transition: background-color 0.2s;
     }
     #level-center {
-      position: absolute; top: 50%; left: 50%; width: 10px; height: 10px;
+      position: absolute; top: 50%; left: 50%; width: 8px; height: 8px;
       border: 2px solid #fff; border-radius: 50%; transform: translate(-50%, -50%);
     }
 
     #status-box {
-      position: fixed; top: env(safe-area-inset-top, 40px); margin-top: 15px;
-      left: 50%; transform: translateX(-50%); z-index: 10;
-      background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(8px);
-      padding: 12px 22px; border-radius: 30px; border: 2px solid #ff4d4d;
-      display: flex; align-items: center; gap: 10px;
-      font-size: 16px; font-weight: 700; white-space: nowrap;
-      transition: all 0.2s ease;
+      position: fixed; top: env(safe-area-inset-top, 35px); margin-top: 12px;
+      left: 50%; transform: translateX(-50%); z-index: 20;
+      background: rgba(0,0,0,0.72); backdrop-filter: blur(8px);
+      padding: 10px 18px; border-radius: 30px; border: 2px solid #00ffcc;
+      display: flex; align-items: center; gap: 8px;
+      font-size: 14px; font-weight: 700; white-space: nowrap;
+      pointer-events: auto; cursor: pointer;
     }
-    #arrow-icon { font-size: 22px; }
+
+    #zoom-controls {
+      position: fixed; bottom: 175px; left: 50%; transform: translateX(-50%); z-index: 20;
+      display: flex; gap: 10px; background: rgba(0,0,0,0.55); padding: 5px 12px; border-radius: 20px;
+    }
+    .zoom-btn {
+      background: transparent; border: none; color: #ccc; font-size: 13px; font-weight: bold;
+      padding: 4px 8px; border-radius: 12px; cursor: pointer;
+    }
+    .zoom-btn.active { background: #00ffcc; color: #000; }
+
+    #mode-bar {
+      position: fixed; bottom: 125px; left: 0; width: 100%; z-index: 20;
+      display: flex; overflow-x: auto; gap: 8px; padding: 0 16px; scrollbar-width: none;
+    }
+    #mode-bar::-webkit-scrollbar { display: none; }
+    .mode-chip {
+      flex-shrink: 0; padding: 7px 14px; border-radius: 18px; font-size: 13px; font-weight: 600;
+      background: rgba(30,30,30,0.8); color: #eee; border: 1px solid rgba(255,255,255,0.2);
+    }
+    .mode-chip.active { background: #00ffcc; color: #000; border-color: #00ffcc; }
+
+    #flip-btn {
+      position: fixed; right: 18px; bottom: 175px; z-index: 20;
+      background: rgba(0,0,0,0.7); color: #fff; border: 1px solid #00ffcc;
+      padding: 8px 12px; border-radius: 20px; font-size: 13px; font-weight: bold; display: none;
+    }
 
     #controls {
-      position: fixed; bottom: 0; left: 0; width: 100%; height: 120px;
-      padding-bottom: env(safe-area-inset-bottom, 20px);
-      display: flex; justify-content: center; align-items: center; z-index: 10;
-      background: linear-gradient(to top, rgba(0,0,0,0.7), transparent);
+      position: fixed; bottom: 0; left: 0; width: 100%; height: 115px;
+      padding-bottom: env(safe-area-inset-bottom, 15px);
+      display: flex; justify-content: center; align-items: center; z-index: 20;
+      background: linear-gradient(to top, rgba(0,0,0,0.85), transparent);
     }
     #shutter-btn {
-      width: 72px; height: 72px; border-radius: 50%;
+      width: 68px; height: 68px; border-radius: 50%;
       background: #fff; border: 5px solid rgba(255,255,255,0.4);
-      cursor: pointer; transition: transform 0.1s;
     }
-    #shutter-btn:active { transform: scale(0.9); }
-
-    #start-screen {
-      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-      background: #111; z-index: 100; display: flex; flex-direction: column;
-      justify-content: center; align-items: center; padding: 30px; text-align: center;
-    }
-    #start-btn {
-      margin-top: 25px; padding: 16px 36px; font-size: 18px; font-weight: bold;
-      background: #00ffcc; color: #000; border: none; border-radius: 30px; cursor: pointer;
-    }
+    #shutter-btn:active { transform: scale(0.92); }
 
     #preview-modal {
-      display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      display: none; position: fixed; inset: 0;
       background: rgba(0,0,0,0.95); z-index: 50; flex-direction: column;
       justify-content: center; align-items: center; padding: 20px;
     }
@@ -85,34 +137,37 @@
   </style>
 </head>
 <body>
-
-  <div id="start-screen">
-    <h1 style="font-size: 28px; margin-bottom: 10px;">PoseArrow</h1>
-    <p style="color: #aaa; font-size: 15px; line-height: 1.5;">專為拍出大長腿設計的構圖相機<br>請點擊下方按鈕授權相機與水平儀感測器</p>
-    <button id="start-btn">啟動構圖相機</button>
-  </div>
-
-  <div id="status-box">
-    <span id="arrow-icon">⬆️</span>
-    <span id="status-text">請將手機微仰拍全身</span>
-  </div>
-
-  <video id="camera-stream" autoplay playsinline></video>
-
+  <div id="status-box"><span id="arrow-icon">👆</span><span id="status-text">輕點螢幕啟動水平儀偵測</span></div>
+  <div id="camera-wrapper"><video id="camera-stream" autoplay playsinline></video></div>
   <div id="overlay">
-    <div class="grid-line v-1"></div>
-    <div class="grid-line v-2"></div>
-    <div class="grid-line h-1"></div>
-    <div class="grid-line h-2"></div>
-    <div id="level-center"></div>
-    <div id="level-bar"></div>
+    <div class="grid-line v-1"></div><div class="grid-line v-2"></div><div class="grid-line h-1"></div><div class="grid-line h-2"></div>
+    <div class="golden-dot dot-1"></div><div class="golden-dot dot-2"></div><div class="golden-dot dot-3"></div><div class="golden-dot dot-4"></div>
+    <div id="head-space-line">上方天空留白區 (頭頂勿超過此線)</div>
     <div id="foot-line">女友腳尖請對齊此虛線</div>
+    <div id="forced-perspective-layer">
+      <div class="fp-big-box">前景道具 / 手掌對齊大框</div>
+      <div class="fp-small-box">女友站遠處對齊小框</div>
+    </div>
+    <div id="pose-svg-container"></div>
+    <div id="level-center"></div><div id="level-bar"></div>
   </div>
-
-  <div id="controls">
-    <button id="shutter-btn"></button>
+  <div id="zoom-controls">
+    <button class="zoom-btn active" data-zoom="1">1.0x</button>
+    <button class="zoom-btn" data-zoom="1.5">1.5x</button>
+    <button class="zoom-btn" data-zoom="2">2.0x</button>
   </div>
-
+  <button id="flip-btn">⇄ 翻轉姿勢</button>
+  <div id="mode-bar">
+    <button class="mode-chip active" data-mode="legs">大長腿三分線</button>
+    <button class="mode-chip" data-mode="golden">九宮格黃金點</button>
+    <button class="mode-chip" data-mode="perspective">借位大小人框</button>
+    <button class="mode-chip" data-mode="pose1">姿勢1:單腳前伸</button>
+    <button class="mode-chip" data-mode="pose2">姿勢2:自然回眸</button>
+    <button class="mode-chip" data-mode="pose3">姿勢3:叉腰三角站</button>
+    <button class="mode-chip" data-mode="pose4">姿勢4:斜靠牆放鬆</button>
+    <button class="mode-chip" data-mode="pose5">姿勢5:階梯延伸腿</button>
+  </div>
+  <div id="controls"><button id="shutter-btn"></button></div>
   <div id="preview-modal">
     <img id="captured-img" alt="拍攝結果">
     <div class="preview-tip">長按上方照片可「儲存到相簿」</div>
@@ -121,12 +176,8 @@
       <button id="share-btn" class="action-btn">分享 / 儲存</button>
     </div>
   </div>
-
   <canvas id="canvas" style="display:none;"></canvas>
-
   <script>
-    const startScreen = document.getElementById('start-screen');
-    const startBtn = document.getElementById('start-btn');
     const video = document.getElementById('camera-stream');
     const statusBox = document.getElementById('status-box');
     const arrowIcon = document.getElementById('arrow-icon');
@@ -138,93 +189,114 @@
     const retakeBtn = document.getElementById('retake-btn');
     const shareBtn = document.getElementById('share-btn');
     const canvas = document.getElementById('canvas');
+    const poseContainer = document.getElementById('pose-svg-container');
+    const flipBtn = document.getElementById('flip-btn');
+    let currentBlob = null, currentZoom = 1, initialPinchDistance = null, initialZoom = 1, isFlipped = false, gyroStarted = false;
 
-    let currentBlob = null;
+    const poseSVGs = {
+      pose1: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3" stroke-linecap="round"><circle cx="100" cy="45" r="20"/><path d="M100 65 L95 150 M70 90 Q100 80 130 90 M70 90 L60 155 M130 90 L138 145 L115 160 M95 150 L85 260 L82 380 M95 150 L125 255 L142 385"/></svg>`,
+      pose2: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3" stroke-linecap="round"><circle cx="92" cy="45" r="20"/><path d="M95 65 L105 155 M75 88 L128 92 M75 88 L68 150 M128 92 L115 65 M105 155 L92 265 L85 380 M105 155 L125 250 L145 370"/></svg>`,
+      pose3: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3" stroke-linecap="round"><circle cx="100" cy="45" r="20"/><path d="M100 65 L100 155 M68 88 L132 88 M68 88 L52 125 L88 150 M132 88 L142 155 M100 155 L75 265 L68 380 M100 155 L125 265 L132 380"/></svg>`,
+      pose4: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3" stroke-linecap="round"><line x1="50" y1="20" x2="50" y2="390" stroke="rgba(255,255,255,0.4)" stroke-dasharray="6 6"/><circle cx="78" cy="50" r="20"/><path d="M80 70 L95 160 M62 92 L115 98 M62 92 L55 155 M115 98 L125 155 M95 160 L90 270 L88 380 M95 160 L125 240 L95 290"/></svg>`,
+      pose5: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3" stroke-linecap="round"><circle cx="85" cy="95" r="20"/><path d="M88 115 L95 205 M65 135 L115 140 M65 135 L50 205 M115 140 L105 205 M95 205 L145 255 L165 385 M95 205 L125 275 L115 375"/></svg>`
+    };
 
-    startBtn.addEventListener('click', async () => {
+    async function initCamera() {
       try {
-        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-          const permission = await DeviceOrientationEvent.requestPermission();
-          if (permission === 'granted') {
-            window.addEventListener('deviceorientation', handleOrientation);
-          }
-        } else {
-          window.addEventListener('deviceorientation', handleOrientation);
-        }
-
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { exact: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-          audio: false
-        }).catch(() => {
-          return navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-        });
-
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+          .catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }));
         video.srcObject = stream;
-        startScreen.style.display = 'none';
       } catch (err) {
-        alert('無法啟動相機，請確認是否在 HTTPS 網址下開啟並允許相機權限：' + err.message);
+        statusText.textContent = '請允許相機權限並重新整理網頁';
       }
-    });
+    }
+    initCamera();
+
+    async function enableGyro() {
+      if (gyroStarted) return;
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          if (await DeviceOrientationEvent.requestPermission() === 'granted') {
+            window.addEventListener('deviceorientation', handleOrientation);
+            gyroStarted = true;
+          }
+        } catch (e) {}
+      } else {
+        window.addEventListener('deviceorientation', handleOrientation);
+        gyroStarted = true;
+      }
+    }
+    document.body.addEventListener('touchstart', enableGyro, { once: true });
+    statusBox.addEventListener('click', enableGyro);
 
     function handleOrientation(event) {
-      const beta = event.beta;
-      const gamma = event.gamma;
-      if (beta === null || gamma === null) return;
-
-      const tiltAngle = Math.round(beta - 90);
-      const rollAngle = Math.round(gamma);
-
+      if (event.beta === null || event.gamma === null) return;
+      const tiltAngle = Math.round(event.beta - 90);
+      const rollAngle = Math.round(event.gamma);
       levelBar.style.transform = `translate(-50%, -50%) rotate(${-rollAngle}deg)`;
       const isLevel = Math.abs(rollAngle) <= 3;
       levelBar.style.backgroundColor = isLevel ? '#00ff88' : '#ffaa00';
 
       if (tiltAngle < 2) {
-        statusBox.style.borderColor = '#ff4d4d';
-        arrowIcon.textContent = '⬆️';
-        statusText.textContent = `鏡頭太高！請蹲低微仰 (${tiltAngle}°)`;
+        statusBox.style.borderColor = '#ff4d4d'; arrowIcon.textContent = '⬆️'; statusText.textContent = `鏡頭太高！請蹲低微仰 (${tiltAngle}°)`;
       } else if (tiltAngle > 15) {
-        statusBox.style.borderColor = '#ffaa00';
-        arrowIcon.textContent = '⬇️';
-        statusText.textContent = `仰角過大，鏡頭稍微壓低 (${tiltAngle}°)`;
+        statusBox.style.borderColor = '#ffaa00'; arrowIcon.textContent = '⬇️'; statusText.textContent = `仰角過大，鏡頭壓低 (${tiltAngle}°)`;
       } else if (!isLevel) {
-        statusBox.style.borderColor = '#ffaa00';
-        arrowIcon.textContent = rollAngle > 0 ? '↺' : '↻';
-        statusText.textContent = '手機拿歪囉，請對齊中央水平線';
+        statusBox.style.borderColor = '#ffaa00'; arrowIcon.textContent = rollAngle > 0 ? '↺' : '↻'; statusText.textContent = '手機拿歪囉，對齊中央水平線';
       } else {
-        statusBox.style.borderColor = '#00ff88';
-        arrowIcon.textContent = '✨';
-        statusText.textContent = `完美大長腿角度！按下快門 (${tiltAngle}°)`;
+        statusBox.style.borderColor = '#00ff88'; arrowIcon.textContent = '✨'; statusText.textContent = `完美大長腿角度！按下快門 (${tiltAngle}°)`;
       }
     }
 
+    function setZoom(z) {
+      currentZoom = Math.min(Math.max(z, 1), 3);
+      video.style.transform = `scale(${currentZoom})`;
+      document.querySelectorAll('.zoom-btn').forEach(b => b.classList.toggle('active', Math.abs(parseFloat(b.dataset.zoom) - currentZoom) < 0.2));
+    }
+    document.querySelectorAll('.zoom-btn').forEach(btn => btn.addEventListener('click', (e) => { e.stopPropagation(); setZoom(parseFloat(btn.dataset.zoom)); }));
+
+    document.getElementById('camera-wrapper').addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2) {
+        const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+        if (!initialPinchDistance) { initialPinchDistance = dist; initialZoom = currentZoom; }
+        else { setZoom(initialZoom * (dist / initialPinchDistance)); }
+      }
+    });
+    document.getElementById('camera-wrapper').addEventListener('touchend', () => { initialPinchDistance = null; });
+
+    const goldenDots = document.querySelectorAll('.golden-dot'), headLine = document.getElementById('head-space-line'), footLine = document.getElementById('foot-line'), fpLayer = document.getElementById('forced-perspective-layer');
+    document.querySelectorAll('.mode-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.mode-chip').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        const mode = chip.dataset.mode;
+        goldenDots.forEach(d => d.style.display = 'none'); headLine.style.display = 'none'; footLine.style.display = 'block'; fpLayer.style.display = 'none'; poseContainer.style.display = 'none'; flipBtn.style.display = 'none';
+        if (mode === 'legs') headLine.style.display = 'block';
+        else if (mode === 'golden') goldenDots.forEach(d => d.style.display = 'block');
+        else if (mode === 'perspective') { footLine.style.display = 'none'; fpLayer.style.display = 'block'; }
+        else if (poseSVGs[mode]) { poseContainer.innerHTML = poseSVGs[mode]; poseContainer.style.display = 'flex'; flipBtn.style.display = 'block'; }
+      });
+    });
+
+    flipBtn.addEventListener('click', () => {
+      isFlipped = !isFlipped;
+      poseContainer.style.transform = `translateX(-50%) scaleX(${isFlipped ? -1 : 1})`;
+    });
+
     shutterBtn.addEventListener('click', () => {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext('2d');
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-      canvas.toBlob((blob) => {
-        currentBlob = blob;
-        const url = URL.createObjectURL(blob);
-        capturedImg.src = url;
-        previewModal.style.display = 'flex';
-      }, 'image/jpeg', 0.95);
+      const vw = video.videoWidth, vh = video.videoHeight;
+      canvas.width = vw; canvas.height = vh;
+      const sw = vw / currentZoom, sh = vh / currentZoom;
+      canvas.getContext('2d').drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, vw, vh);
+      canvas.toBlob((blob) => { currentBlob = blob; capturedImg.src = URL.createObjectURL(blob); previewModal.style.display = 'flex'; }, 'image/jpeg', 0.95);
     });
 
-    retakeBtn.addEventListener('click', () => {
-      previewModal.style.display = 'none';
-    });
-
+    retakeBtn.addEventListener('click', () => { previewModal.style.display = 'none'; });
     shareBtn.addEventListener('click', async () => {
       if (!currentBlob) return;
       const file = new File([currentBlob], `PoseArrow_${Date.now()}.jpg`, { type: 'image/jpeg' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: 'PoseArrow 構圖照片' });
-        } catch (err) {}
-      } else {
-        alert('請直接用手指「長按上方照片」即可儲存到 iPhone 相簿！');
-      }
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'PoseArrow 構圖照片' }); } catch (e) {} }
+      else { alert('請直接用手指「長按上方照片」即可儲存到 iPhone 相簿！'); }
     });
   </script>
 </body>
