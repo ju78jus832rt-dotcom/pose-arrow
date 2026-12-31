@@ -5,16 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>PoseArrow V2.1</title>
+  <title>PoseArrow V2.2</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     body, html {
       width: 100vw; height: 100dvh; background: #000; color: #fff;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      overflow: hidden; touch-action: none;
+      overflow: hidden;
     }
 
-    /* 滿版相機容器：解決 1.0x 四周黑框與瀏海留白 */
     #camera-wrapper {
       position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh;
       overflow: hidden; z-index: 1; background: #000; touch-action: none;
@@ -24,7 +23,6 @@
       object-fit: cover; transform-origin: center center; transition: transform 0.05s linear;
     }
 
-    /* 構圖輔助層 */
     #overlay {
       position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh;
       z-index: 2; pointer-events: none;
@@ -47,12 +45,12 @@
     .dot-4 { left: 66.66%; top: 66.66%; }
 
     #head-space-line {
-      position: absolute; top: 30%; left: 10%; width: 80%;
+      position: absolute; top: 28%; left: 10%; width: 80%;
       border-top: 1px dashed rgba(255, 255, 255, 0.55);
       text-align: center; padding-top: 4px; font-size: 11px; color: rgba(255, 255, 255, 0.8);
     }
     #foot-line {
-      position: absolute; bottom: 20%; left: 10%; width: 80%;
+      position: absolute; bottom: 24%; left: 10%; width: 80%;
       border-bottom: 2px dashed #00ffcc;
       text-align: center; padding-bottom: 4px;
       font-size: 13px; font-weight: 600; color: #00ffcc;
@@ -61,31 +59,31 @@
 
     #forced-perspective-layer { position: absolute; inset: 0; display: none; }
     .fp-big-box {
-      position: absolute; bottom: 22%; left: 8%; width: 42%; height: 46%;
+      position: absolute; bottom: 25%; left: 8%; width: 42%; height: 44%;
       border: 2px dashed #ffaa00; border-radius: 16px;
       display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px;
       color: #ffaa00; font-size: 12px; font-weight: bold; background: rgba(255,170,0,0.08);
     }
     .fp-small-box {
-      position: absolute; bottom: 40%; right: 14%; width: 22%; height: 26%;
+      position: absolute; bottom: 42%; right: 14%; width: 22%; height: 24%;
       border: 2px dashed #00ffcc; border-radius: 12px;
       display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px;
       color: #00ffcc; font-size: 11px; font-weight: bold; background: rgba(0,255,204,0.08);
     }
 
     #pose-svg-container {
-      position: absolute; bottom: 20%; left: 50%; transform: translateX(-50%);
-      width: 240px; height: 400px; display: none; justify-content: center; align-items: flex-end;
+      position: absolute; bottom: 24%; left: 50%; transform: translateX(-50%);
+      width: 230px; height: 370px; display: none; justify-content: center; align-items: flex-end;
       transition: transform 0.2s ease;
     }
-    #pose-svg-container svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.8)); }
+    #pose-svg-container svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.85)); }
 
     #level-bar {
-      position: absolute; top: 50%; left: 50%; width: 120px; height: 2px;
+      position: absolute; top: 48%; left: 50%; width: 120px; height: 2px;
       background: #ffaa00; transform: translate(-50%, -50%); transition: background-color 0.2s;
     }
     #level-center {
-      position: absolute; top: 50%; left: 50%; width: 8px; height: 8px;
+      position: absolute; top: 48%; left: 50%; width: 8px; height: 8px;
       border: 2px solid #fff; border-radius: 50%; transform: translate(-50%, -50%);
     }
 
@@ -99,8 +97,9 @@
       pointer-events: auto; cursor: pointer;
     }
 
+    /* 縮放快捷列與翻轉鈕上移，避開雙排功能按鈕 */
     #zoom-controls {
-      position: fixed; bottom: 175px; left: 50%; transform: translateX(-50%); z-index: 20;
+      position: fixed; bottom: 215px; left: 50%; transform: translateX(-50%); z-index: 20;
       display: flex; gap: 10px; background: rgba(0,0,0,0.55); padding: 5px 12px; border-radius: 20px;
     }
     .zoom-btn {
@@ -109,37 +108,36 @@
     }
     .zoom-btn.active { background: #00ffcc; color: #000; }
 
-    /* 修復橫向滑動選單：明確開放 touch-action: pan-x 並啟用 iOS 慣性滑動 */
-    #mode-bar {
-      position: fixed; bottom: 122px; left: 0; width: 100vw; z-index: 25;
-      display: flex; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
-      gap: 8px; padding: 6px 16px;
-      touch-action: pan-x; -webkit-overflow-scrolling: touch;
-      scrollbar-width: none; -ms-overflow-style: none;
+    #flip-btn {
+      position: fixed; right: 16px; bottom: 215px; z-index: 25;
+      background: rgba(0,0,0,0.78); color: #00ffcc; border: 1.5px solid #00ffcc;
+      padding: 7px 12px; border-radius: 20px; font-size: 13px; font-weight: bold; display: none;
+      cursor: pointer;
     }
-    #mode-bar::-webkit-scrollbar { display: none; }
+
+    /* 雙排固定網格面板：免滑動、8個功能全部一目了然直接點擊 */
+    #mode-grid {
+      position: fixed; bottom: 112px; left: 0; width: 100vw; z-index: 30;
+      display: grid; grid-template-columns: repeat(4, 1fr);
+      gap: 6px; padding: 0 10px;
+    }
     .mode-chip {
-      flex: 0 0 auto; padding: 8px 14px; border-radius: 18px; font-size: 13px; font-weight: 600;
-      background: rgba(25, 25, 25, 0.85); color: #eee; border: 1px solid rgba(255,255,255,0.25);
-      touch-action: pan-x; cursor: pointer;
+      padding: 9px 2px; border-radius: 12px; font-size: 12px; font-weight: 700;
+      background: rgba(20, 20, 20, 0.85); color: #eee; border: 1px solid rgba(255,255,255,0.25);
+      text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      cursor: pointer;
     }
     .mode-chip.active { background: #00ffcc; color: #000; border-color: #00ffcc; }
 
-    #flip-btn {
-      position: fixed; right: 16px; bottom: 175px; z-index: 20;
-      background: rgba(0,0,0,0.75); color: #fff; border: 1px solid #00ffcc;
-      padding: 8px 12px; border-radius: 20px; font-size: 13px; font-weight: bold; display: none;
-    }
-
     #controls {
-      position: fixed; bottom: 0; left: 0; width: 100vw; height: 115px;
-      padding-bottom: max(env(safe-area-inset-bottom), 15px);
+      position: fixed; bottom: 0; left: 0; width: 100vw; height: 105px;
+      padding-bottom: max(env(safe-area-inset-bottom), 12px);
       display: flex; justify-content: center; align-items: center; z-index: 20;
       background: linear-gradient(to top, rgba(0,0,0,0.85), transparent);
       pointer-events: none;
     }
     #shutter-btn {
-      width: 68px; height: 68px; border-radius: 50%;
+      width: 66px; height: 66px; border-radius: 50%;
       background: #fff; border: 5px solid rgba(255,255,255,0.4);
       pointer-events: auto; cursor: pointer;
     }
@@ -178,17 +176,20 @@
     <button class="zoom-btn" data-zoom="1.5">1.5x</button>
     <button class="zoom-btn" data-zoom="2">2.0x</button>
   </div>
-  <button id="flip-btn">⇄ 翻轉姿勢</button>
-  <div id="mode-bar">
-    <button class="mode-chip active" data-mode="legs">大長腿三分線</button>
-    <button class="mode-chip" data-mode="golden">九宮格黃金點</button>
-    <button class="mode-chip" data-mode="perspective">借位大小人框</button>
-    <button class="mode-chip" data-mode="pose1">姿勢1:單腳前伸</button>
-    <button class="mode-chip" data-mode="pose2">姿勢2:自然回眸</button>
-    <button class="mode-chip" data-mode="pose3">姿勢3:叉腰三角站</button>
-    <button class="mode-chip" data-mode="pose4">姿勢4:斜靠牆放鬆</button>
-    <button class="mode-chip" data-mode="pose5">姿勢5:階梯延伸腿</button>
+  <button id="flip-btn">⇄ 翻轉</button>
+
+  <!-- 雙排 8 宮格按鈕：免滑動全部直接點 -->
+  <div id="mode-grid">
+    <button class="mode-chip active" data-mode="legs">大長腿線</button>
+    <button class="mode-chip" data-mode="golden">九宮黃金</button>
+    <button class="mode-chip" data-mode="perspective">借位大小</button>
+    <button class="mode-chip" data-mode="pose1">1.單腳伸</button>
+    <button class="mode-chip" data-mode="pose2">2.回眸走</button>
+    <button class="mode-chip" data-mode="pose3">3.叉腰站</button>
+    <button class="mode-chip" data-mode="pose4">4.靠牆站</button>
+    <button class="mode-chip" data-mode="pose5">5.階梯坐</button>
   </div>
+
   <div id="controls"><button id="shutter-btn"></button></div>
   <div id="preview-modal">
     <img id="captured-img" alt="拍攝結果">
@@ -216,16 +217,15 @@
     let currentBlob = null, currentZoom = 1, initialPinchDistance = null, initialZoom = 1, isFlipped = false, gyroStarted = false;
 
     const poseSVGs = {
-      pose1: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3" stroke-linecap="round"><circle cx="100" cy="45" r="20"/><path d="M100 65 L95 150 M70 90 Q100 80 130 90 M70 90 L60 155 M130 90 L138 145 L115 160 M95 150 L85 260 L82 380 M95 150 L125 255 L142 385"/></svg>`,
-      pose2: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3" stroke-linecap="round"><circle cx="92" cy="45" r="20"/><path d="M95 65 L105 155 M75 88 L128 92 M75 88 L68 150 M128 92 L115 65 M105 155 L92 265 L85 380 M105 155 L125 250 L145 370"/></svg>`,
-      pose3: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3" stroke-linecap="round"><circle cx="100" cy="45" r="20"/><path d="M100 65 L100 155 M68 88 L132 88 M68 88 L52 125 L88 150 M132 88 L142 155 M100 155 L75 265 L68 380 M100 155 L125 265 L132 380"/></svg>`,
-      pose4: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3" stroke-linecap="round"><line x1="50" y1="20" x2="50" y2="390" stroke="rgba(255,255,255,0.4)" stroke-dasharray="6 6"/><circle cx="78" cy="50" r="20"/><path d="M80 70 L95 160 M62 92 L115 98 M62 92 L55 155 M115 98 L125 155 M95 160 L90 270 L88 380 M95 160 L125 240 L95 290"/></svg>`,
-      pose5: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3" stroke-linecap="round"><circle cx="85" cy="95" r="20"/><path d="M88 115 L95 205 M65 135 L115 140 M65 135 L50 205 M115 140 L105 205 M95 205 L145 255 L165 385 M95 205 L125 275 L115 375"/></svg>`
+      pose1: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><circle cx="100" cy="45" r="20"/><path d="M100 65 L95 150 M70 90 Q100 80 130 90 M70 90 L60 155 M130 90 L138 145 L115 160 M95 150 L85 260 L82 380 M95 150 L125 255 L142 385"/></svg>`,
+      pose2: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><circle cx="92" cy="45" r="20"/><path d="M95 65 L105 155 M75 88 L128 92 M75 88 L68 150 M128 92 L115 65 M105 155 L92 265 L85 380 M105 155 L125 250 L145 370"/></svg>`,
+      pose3: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><circle cx="100" cy="45" r="20"/><path d="M100 65 L100 155 M68 88 L132 88 M68 88 L52 125 L88 150 M132 88 L142 155 M100 155 L75 265 L68 380 M100 155 L125 265 L132 380"/></svg>`,
+      pose4: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><line x1="50" y1="20" x2="50" y2="390" stroke="rgba(255,255,255,0.4)" stroke-dasharray="6 6"/><circle cx="78" cy="50" r="20"/><path d="M80 70 L95 160 M62 92 L115 98 M62 92 L55 155 M115 98 L125 155 M95 160 L90 270 L88 380 M95 160 L125 240 L95 290"/></svg>`,
+      pose5: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><circle cx="85" cy="95" r="20"/><path d="M88 115 L95 205 M65 135 L115 140 M65 135 L50 205 M115 140 L105 205 M95 205 L145 255 L165 385 M95 205 L125 275 L115 375"/></svg>`
     };
 
     async function initCamera() {
       try {
-        // 優先請求直立高解析度比例以消除黑邊
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { exact: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
           audio: false
