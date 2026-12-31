@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>PoseArrow V3 AI</title>
-  <!-- 載入 MediaPipe Pose Landmarker 網頁版模組 -->
+  <title>PoseArrow V4</title>
   <script type="module">
     import { PoseLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
     window.MediaPipeVision = { PoseLandmarker, FilesetResolver };
@@ -29,24 +28,24 @@
       object-fit: cover; transform-origin: center center; transition: transform 0.05s linear;
     }
 
-    /* AI 骨架繪製畫布 */
     #ai-canvas {
       position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh;
       z-index: 3; pointer-events: none; transform-origin: center center;
     }
 
-    /* 構圖輔助層 */
     #overlay {
       position: fixed; top: 0; left: 0; width: 100vw; height: 100dvh;
-      z-index: 2; pointer-events: none;
+      z-index: 2; pointer-events: none; transition: opacity 0.15s;
     }
 
+    /* 基礎九宮格 */
     .grid-line { position: absolute; background: rgba(255, 255, 255, 0.22); }
     .v-1 { left: 33.33%; top: 0; width: 1px; height: 100%; }
     .v-2 { left: 66.66%; top: 0; width: 1px; height: 100%; }
     .h-1 { top: 33.33%; left: 0; width: 100%; height: 1px; }
     .h-2 { top: 66.66%; left: 0; width: 100%; height: 1px; }
 
+    /* 黃金交叉點 */
     .golden-dot {
       position: absolute; width: 12px; height: 12px; border-radius: 50%;
       background: #00ffcc; box-shadow: 0 0 10px #00ffcc;
@@ -57,126 +56,166 @@
     .dot-3 { left: 33.33%; top: 66.66%; }
     .dot-4 { left: 66.66%; top: 66.66%; }
 
+    /* 大長腿留白與腳尖線 (V4 上移至 27%，完全避開底部按鈕) */
     #head-space-line {
-      position: absolute; top: 26%; left: 10%; width: 80%;
-      border-top: 1px dashed rgba(255, 255, 255, 0.5);
-      text-align: center; padding-top: 4px; font-size: 11px; color: rgba(255, 255, 255, 0.8);
+      position: absolute; top: 24%; left: 10%; width: 80%;
+      border-top: 1px dashed rgba(255, 255, 255, 0.55);
+      text-align: center; padding-top: 4px; font-size: 11px; color: rgba(255, 255, 255, 0.85);
     }
     #foot-line {
-      position: absolute; bottom: 24%; left: 10%; width: 80%;
+      position: absolute; bottom: 27%; left: 10%; width: 80%;
       border-bottom: 2px dashed #00ffcc;
       text-align: center; padding-bottom: 4px;
       font-size: 13px; font-weight: 600; color: #00ffcc;
       text-shadow: 0 1px 4px #000;
     }
 
+    /* 進階構圖幾何層 (對角線、中心對稱、框中框、黃金螺旋) */
+    #comp-svg-layer {
+      position: absolute; inset: 0; width: 100%; height: 100%; display: none;
+    }
+
+    /* 借位大小人框 */
     #forced-perspective-layer { position: absolute; inset: 0; display: none; }
     .fp-big-box {
-      position: absolute; bottom: 25%; left: 8%; width: 42%; height: 44%;
+      position: absolute; bottom: 28%; left: 8%; width: 42%; height: 42%;
       border: 2px dashed #ffaa00; border-radius: 16px;
       display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px;
       color: #ffaa00; font-size: 12px; font-weight: bold; background: rgba(255,170,0,0.08);
     }
     .fp-small-box {
-      position: absolute; bottom: 42%; right: 14%; width: 22%; height: 24%;
+      position: absolute; bottom: 44%; right: 14%; width: 22%; height: 24%;
       border: 2px dashed #00ffcc; border-radius: 12px;
       display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px;
       color: #00ffcc; font-size: 11px; font-weight: bold; background: rgba(0,255,204,0.08);
     }
 
+    /* Pose 姿勢疊加容器 (V4 上移至 27% 對齊腳尖線) */
     #pose-svg-container {
-      position: absolute; bottom: 24%; left: 50%; transform: translateX(-50%);
-      width: 230px; height: 370px; display: none; justify-content: center; align-items: flex-end;
+      position: absolute; bottom: 27%; left: 50%; transform: translateX(-50%);
+      width: 240px; height: 360px; display: none; justify-content: center; align-items: flex-end;
       transition: transform 0.2s ease;
     }
     #pose-svg-container svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.85)); }
 
     #level-bar {
-      position: absolute; top: 48%; left: 50%; width: 120px; height: 2px;
+      position: absolute; top: 46%; left: 50%; width: 120px; height: 2px;
       background: #ffaa00; transform: translate(-50%, -50%); transition: background-color 0.2s;
     }
     #level-center {
-      position: absolute; top: 48%; left: 50%; width: 8px; height: 8px;
+      position: absolute; top: 46%; left: 50%; width: 8px; height: 8px;
       border: 2px solid #fff; border-radius: 50%; transform: translate(-50%, -50%);
     }
 
-    /* 頂部 AI 構圖狀態提示膠囊 */
+    /* 頂部狀態膠囊 */
     #status-box {
-      position: fixed; top: max(env(safe-area-inset-top), 18px); margin-top: 8px;
+      position: fixed; top: max(env(safe-area-inset-top), 16px); margin-top: 6px;
       left: 50%; transform: translateX(-50%); z-index: 30;
       background: rgba(0,0,0,0.78); backdrop-filter: blur(8px);
-      padding: 10px 18px; border-radius: 30px; border: 2px solid #00ffcc;
+      padding: 9px 16px; border-radius: 30px; border: 2px solid #00ffcc;
       display: flex; align-items: center; gap: 8px;
-      font-size: 14px; font-weight: 700; white-space: nowrap;
+      font-size: 13.5px; font-weight: 700; white-space: nowrap;
       pointer-events: auto; cursor: pointer;
     }
 
-    /* AI 開關按鈕 (左上角) */
-    #ai-toggle-btn {
-      position: fixed; top: max(env(safe-area-inset-top), 18px); margin-top: 58px;
+    /* 頂部第二排功能小膠囊：AI偵測 + 自動倒數快門 */
+    #top-tools {
+      position: fixed; top: max(env(safe-area-inset-top), 16px); margin-top: 52px;
       left: 50%; transform: translateX(-50%); z-index: 30;
-      background: rgba(20, 20, 20, 0.8); color: #00ffcc; border: 1px solid #00ffcc;
-      padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: bold;
-      cursor: pointer; display: flex; align-items: center; gap: 6px;
+      display: flex; gap: 8px; white-space: nowrap;
     }
-    #ai-toggle-btn.active { background: #00ffcc; color: #000; }
+    .tool-pill {
+      background: rgba(20, 20, 20, 0.82); color: #00ffcc; border: 1px solid #00ffcc;
+      padding: 5px 12px; border-radius: 18px; font-size: 12px; font-weight: bold;
+      cursor: pointer;
+    }
+    .tool-pill.active { background: #00ffcc; color: #000; }
 
-    /* 中央大型方向引導箭頭浮水印 (AI 偵測時動態顯示) */
+    /* 中央大箭頭與自動倒數數字 */
     #big-guide-arrow {
-      position: fixed; top: 48%; left: 50%; transform: translate(-50%, -50%);
+      position: fixed; top: 46%; left: 50%; transform: translate(-50%, -50%);
       z-index: 15; font-size: 64px; font-weight: 900; color: rgba(255, 77, 77, 0.85);
-      text-shadow: 0 4px 16px rgba(0,0,0,0.9); pointer-events: none;
-      display: none; animation: pulse 1s infinite;
+      text-shadow: 0 4px 16px rgba(0,0,0,0.9); pointer-events: none; display: none;
     }
-    @keyframes pulse {
-      0%, 100% { transform: translate(-50%, -50%) scale(1); }
-      50% { transform: translate(-50%, -50%) scale(1.15); }
+    #countdown-display {
+      position: fixed; top: 46%; left: 50%; transform: translate(-50%, -50%);
+      z-index: 35; font-size: 88px; font-weight: 900; color: #00ff88;
+      text-shadow: 0 0 24px rgba(0,255,136,0.9); pointer-events: none; display: none;
     }
 
+    /* 倍率與翻轉控制列 (V4 上移避開新分類列) */
     #zoom-controls {
-      position: fixed; bottom: 215px; left: 50%; transform: translateX(-50%); z-index: 20;
-      display: flex; gap: 10px; background: rgba(0,0,0,0.55); padding: 5px 12px; border-radius: 20px;
+      position: fixed; bottom: 238px; left: 50%; transform: translateX(-50%); z-index: 20;
+      display: flex; gap: 8px; background: rgba(0,0,0,0.6); padding: 4px 10px; border-radius: 20px;
     }
     .zoom-btn {
-      background: transparent; border: none; color: #ccc; font-size: 13px; font-weight: bold;
+      background: transparent; border: none; color: #ccc; font-size: 12px; font-weight: bold;
       padding: 4px 8px; border-radius: 12px; cursor: pointer;
     }
     .zoom-btn.active { background: #00ffcc; color: #000; }
 
     #flip-btn {
-      position: fixed; right: 16px; bottom: 215px; z-index: 25;
+      position: fixed; right: 12px; bottom: 238px; z-index: 25;
       background: rgba(0,0,0,0.78); color: #00ffcc; border: 1.5px solid #00ffcc;
-      padding: 7px 12px; border-radius: 20px; font-size: 13px; font-weight: bold; display: none;
+      padding: 6px 10px; border-radius: 18px; font-size: 12px; font-weight: bold; display: none;
       cursor: pointer;
     }
 
+    /* 一鍵清場（按住隱藏所有輔助線） */
+    #clean-view-btn {
+      position: fixed; left: 12px; bottom: 238px; z-index: 25;
+      background: rgba(0,0,0,0.78); color: #fff; border: 1px solid rgba(255,255,255,0.4);
+      padding: 6px 10px; border-radius: 18px; font-size: 12px; font-weight: bold; cursor: pointer;
+    }
+
+    /* 分類切換標籤列 (構圖網格 / 單人Pose / 雙人情侶) */
+    #category-tabs {
+      position: fixed; bottom: 196px; left: 50%; transform: translateX(-50%); z-index: 30;
+      display: flex; gap: 6px; background: rgba(15,15,15,0.88); padding: 4px; border-radius: 16px;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .cat-tab {
+      padding: 5px 12px; border-radius: 12px; font-size: 12px; font-weight: 700;
+      background: transparent; color: #bbb; border: none; cursor: pointer; white-space: nowrap;
+    }
+    .cat-tab.active { background: #fff; color: #000; }
+
+    /* 雙排 8 宮格面板 (依分類動態切換內容) */
     #mode-grid {
-      position: fixed; bottom: 112px; left: 0; width: 100vw; z-index: 30;
+      position: fixed; bottom: 106px; left: 0; width: 100vw; z-index: 30;
       display: grid; grid-template-columns: repeat(4, 1fr);
       gap: 6px; padding: 0 10px;
     }
     .mode-chip {
-      padding: 9px 2px; border-radius: 12px; font-size: 12px; font-weight: 700;
-      background: rgba(20, 20, 20, 0.85); color: #eee; border: 1px solid rgba(255,255,255,0.25);
+      padding: 9px 2px; border-radius: 11px; font-size: 12px; font-weight: 700;
+      background: rgba(22, 22, 22, 0.88); color: #eee; border: 1px solid rgba(255,255,255,0.25);
       text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
       cursor: pointer;
     }
     .mode-chip.active { background: #00ffcc; color: #000; border-color: #00ffcc; }
 
+    /* 底部快門與鏡頭切換 */
     #controls {
-      position: fixed; bottom: 0; left: 0; width: 100vw; height: 105px;
-      padding-bottom: max(env(safe-area-inset-bottom), 12px);
+      position: fixed; bottom: 0; left: 0; width: 100vw; height: 100px;
+      padding-bottom: max(env(safe-area-inset-bottom), 10px);
       display: flex; justify-content: center; align-items: center; z-index: 20;
-      background: linear-gradient(to top, rgba(0,0,0,0.85), transparent);
+      background: linear-gradient(to top, rgba(0,0,0,0.88), transparent);
       pointer-events: none;
     }
     #shutter-btn {
-      width: 66px; height: 66px; border-radius: 50%;
+      width: 64px; height: 64px; border-radius: 50%;
       background: #fff; border: 5px solid rgba(255,255,255,0.4);
       pointer-events: auto; cursor: pointer; transition: border-color 0.2s;
     }
     #shutter-btn.perfect { border-color: #00ff88; box-shadow: 0 0 16px #00ff88; }
     #shutter-btn:active { transform: scale(0.92); }
+
+    #switch-cam-btn {
+      position: fixed; right: 28px; bottom: max(env(safe-area-inset-bottom), 24px); z-index: 25;
+      width: 44px; height: 44px; border-radius: 50%; background: rgba(35,35,35,0.85);
+      border: 1.5px solid rgba(255,255,255,0.3); color: #fff; font-size: 20px;
+      display: flex; justify-content: center; align-items: center; cursor: pointer;
+    }
 
     #preview-modal {
       display: none; position: fixed; inset: 0;
@@ -193,8 +232,12 @@
 </head>
 <body>
   <div id="status-box"><span id="arrow-icon">👆</span><span id="status-text">輕點螢幕啟動水平儀</span></div>
-  <button id="ai-toggle-btn">🤖 開啟 AI 構圖偵測 (載入中...)</button>
+  <div id="top-tools">
+    <button id="ai-toggle-btn" class="tool-pill">🤖 AI 偵測 (載入中)</button>
+    <button id="auto-snap-btn" class="tool-pill">⏱️ 達標自動拍: 關</button>
+  </div>
   <div id="big-guide-arrow">⬇️</div>
+  <div id="countdown-display">3</div>
 
   <div id="camera-wrapper"><video id="camera-stream" autoplay playsinline></video></div>
   <canvas id="ai-canvas"></canvas>
@@ -204,6 +247,10 @@
     <div class="golden-dot dot-1"></div><div class="golden-dot dot-2"></div><div class="golden-dot dot-3"></div><div class="golden-dot dot-4"></div>
     <div id="head-space-line">上方天空留白區 (頭頂勿超過此線)</div>
     <div id="foot-line">女友腳尖請對齊此虛線</div>
+
+    <!-- 進階幾何構圖 SVG 層 -->
+    <svg id="comp-svg-layer" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+
     <div id="forced-perspective-layer">
       <div class="fp-big-box">前景道具 / 手掌對齊大框</div>
       <div class="fp-small-box">女友站遠處對齊小框</div>
@@ -212,6 +259,7 @@
     <div id="level-center"></div><div id="level-bar"></div>
   </div>
 
+  <button id="clean-view-btn">👁️ 清場</button>
   <div id="zoom-controls">
     <button class="zoom-btn active" data-zoom="1">1.0x</button>
     <button class="zoom-btn" data-zoom="1.5">1.5x</button>
@@ -219,18 +267,19 @@
   </div>
   <button id="flip-btn">⇄ 翻轉</button>
 
-  <div id="mode-grid">
-    <button class="mode-chip active" data-mode="legs">大長腿線</button>
-    <button class="mode-chip" data-mode="golden">九宮黃金</button>
-    <button class="mode-chip" data-mode="perspective">借位大小</button>
-    <button class="mode-chip" data-mode="pose1">1.單腳伸</button>
-    <button class="mode-chip" data-mode="pose2">2.回眸走</button>
-    <button class="mode-chip" data-mode="pose3">3.叉腰站</button>
-    <button class="mode-chip" data-mode="pose4">4.靠牆站</button>
-    <button class="mode-chip" data-mode="pose5">5.階梯坐</button>
+  <!-- 三大分類標籤 -->
+  <div id="category-tabs">
+    <button class="cat-tab active" data-cat="comp">📐 構圖網格 (7)</button>
+    <button class="cat-tab" data-cat="solo">💃 單人姿勢 (8)</button>
+    <button class="cat-tab" data-cat="couple">💑 雙人情侶 (4)</button>
   </div>
 
+  <!-- 雙排 8 宮格動態按鈕區 -->
+  <div id="mode-grid"></div>
+
   <div id="controls"><button id="shutter-btn"></button></div>
+  <button id="switch-cam-btn" title="切換前後鏡頭">🔄</button>
+
   <div id="preview-modal">
     <img id="captured-img" alt="拍攝結果">
     <div class="preview-tip">長按上方照片可「儲存到相簿」</div>
@@ -245,13 +294,18 @@
     const video = document.getElementById('camera-stream');
     const aiCanvas = document.getElementById('ai-canvas');
     const aiCtx = aiCanvas.getContext('2d');
+    const overlay = document.getElementById('overlay');
     const statusBox = document.getElementById('status-box');
     const arrowIcon = document.getElementById('arrow-icon');
     const statusText = document.getElementById('status-text');
     const bigGuideArrow = document.getElementById('big-guide-arrow');
+    const countdownDisplay = document.getElementById('countdown-display');
     const aiToggleBtn = document.getElementById('ai-toggle-btn');
+    const autoSnapBtn = document.getElementById('auto-snap-btn');
     const levelBar = document.getElementById('level-bar');
     const shutterBtn = document.getElementById('shutter-btn');
+    const switchCamBtn = document.getElementById('switch-cam-btn');
+    const cleanViewBtn = document.getElementById('clean-view-btn');
     const previewModal = document.getElementById('preview-modal');
     const capturedImg = document.getElementById('captured-img');
     const retakeBtn = document.getElementById('retake-btn');
@@ -259,21 +313,147 @@
     const canvas = document.getElementById('canvas');
     const poseContainer = document.getElementById('pose-svg-container');
     const flipBtn = document.getElementById('flip-btn');
+    const modeGrid = document.getElementById('mode-grid');
+    const compSvgLayer = document.getElementById('comp-svg-layer');
 
     let currentBlob = null, currentZoom = 1, initialPinchDistance = null, initialZoom = 1;
-    let isFlipped = false, gyroStarted = false;
+    let isFlipped = false, gyroStarted = false, facingMode = "environment";
     let currentTilt = 5, currentRoll = 0;
     let poseLandmarker = null, aiEnabled = false, lastVideoTime = -1;
+    let autoSnapEnabled = false, perfectStartTime = null, isCountingDown = false;
+    let activeMode = 'legs';
 
+    // 1. 分類菜單資料庫
+    const categories = {
+      comp: [
+        { id: 'legs', label: '大長腿線' },
+        { id: 'golden', label: '九宮黃金' },
+        { id: 'diagonal', label: '對角延伸' },
+        { id: 'symmetry', label: '中心對稱' },
+        { id: 'frame', label: '框中框景' },
+        { id: 'spiral', label: '黃金螺旋' },
+        { id: 'perspective', label: '借位大小' },
+        { id: 'cafe', label: '咖啡廳半身' }
+      ],
+      solo: [
+        { id: 'pose1', label: '1.單腳伸' },
+        { id: 'pose2', label: '2.回眸走' },
+        { id: 'pose3', label: '3.叉腰站' },
+        { id: 'pose4', label: '4.靠牆站' },
+        { id: 'pose5', label: '5.階梯坐' },
+        { id: 'pose6', label: '6.舉手遮陽' },
+        { id: 'pose7', label: '7.大步街拍' },
+        { id: 'pose8', label: '8.草地側坐' }
+      ],
+      couple: [
+        { id: 'cp1', label: '1.牽手回眸' },
+        { id: 'cp2', label: '2.靠肩摸頭' },
+        { id: 'cp3', label: '3.並肩背影' },
+        { id: 'cp4', label: '4.比心自拍' }
+      ]
+    };
+
+    // 2. 進階幾何構圖 SVG 資料庫
+    const compSVGs = {
+      diagonal: `<line x1="0" y1="100" x2="100" y2="0" stroke="#00ffcc" stroke-width="0.6" stroke-dasharray="2,2"/><line x1="0" y1="0" x2="100" y2="100" stroke="rgba(255,255,255,0.4)" stroke-width="0.4" stroke-dasharray="2,2"/>`,
+      symmetry: `<line x1="50" y1="0" x2="50" y2="100" stroke="#00ffcc" stroke-width="0.6" stroke-dasharray="2,2"/><line x1="0" y1="50" x2="100" y2="50" stroke="#00ffcc" stroke-width="0.6" stroke-dasharray="2,2"/><rect x="25" y="20" width="50" height="60" fill="none" stroke="rgba(0,255,204,0.4)" stroke-width="0.4"/>`,
+      frame: `<rect x="18" y="18" width="64" height="54" rx="32" fill="none" stroke="#00ffcc" stroke-width="0.7" stroke-dasharray="2,2"/>`,
+      spiral: `<path d="M 100 100 L 100 0 L 0 0 L 0 61.8 L 61.8 61.8 L 61.8 38.2 L 38.2 38.2" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="0.4"/><path d="M 100 100 Q 100 0 0 0 Q 0 61.8 61.8 61.8 Q 61.8 38.2 38.2 38.2" fill="none" stroke="#00ffcc" stroke-width="0.7"/>`,
+      cafe: `<circle cx="50" cy="36" r="11" fill="none" stroke="#00ffcc" stroke-width="0.6" stroke-dasharray="2,2"/><path d="M 28 65 Q 50 48 72 65" fill="none" stroke="#00ffcc" stroke-width="0.6"/><rect x="15" y="68" width="70" height="14" rx="2" fill="none" stroke="#ffaa00" stroke-width="0.5" stroke-dasharray="1.5,1.5"/>`
+    };
+
+    // 3. 12 組單人 + 雙人 Pose 線條 SVG 資料庫
     const poseSVGs = {
       pose1: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><circle cx="100" cy="45" r="20"/><path d="M100 65 L95 150 M70 90 Q100 80 130 90 M70 90 L60 155 M130 90 L138 145 L115 160 M95 150 L85 260 L82 380 M95 150 L125 255 L142 385"/></svg>`,
       pose2: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><circle cx="92" cy="45" r="20"/><path d="M95 65 L105 155 M75 88 L128 92 M75 88 L68 150 M128 92 L115 65 M105 155 L92 265 L85 380 M105 155 L125 250 L145 370"/></svg>`,
       pose3: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><circle cx="100" cy="45" r="20"/><path d="M100 65 L100 155 M68 88 L132 88 M68 88 L52 125 L88 150 M132 88 L142 155 M100 155 L75 265 L68 380 M100 155 L125 265 L132 380"/></svg>`,
       pose4: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><line x1="50" y1="20" x2="50" y2="390" stroke="rgba(255,255,255,0.4)" stroke-dasharray="6 6"/><circle cx="78" cy="50" r="20"/><path d="M80 70 L95 160 M62 92 L115 98 M62 92 L55 155 M115 98 L125 155 M95 160 L90 270 L88 380 M95 160 L125 240 L95 290"/></svg>`,
-      pose5: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><circle cx="85" cy="95" r="20"/><path d="M88 115 L95 205 M65 135 L115 140 M65 135 L50 205 M115 140 L105 205 M95 205 L145 255 L165 385 M95 205 L125 275 L115 375"/></svg>`
+      pose5: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><circle cx="85" cy="95" r="20"/><path d="M88 115 L95 205 M65 135 L115 140 M65 135 L50 205 M115 140 L105 205 M95 205 L145 255 L165 385 M95 205 L125 275 L115 375"/></svg>`,
+      pose6: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><circle cx="100" cy="50" r="20"/><path d="M100 70 L100 160 M70 90 L130 90 M70 90 L55 40 L90 25 M130 90 L140 155 M100 160 L85 270 L80 385 M100 160 L118 265 L125 380"/></svg>`,
+      pose7: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><circle cx="105" cy="45" r="20"/><path d="M102 65 L95 155 M72 88 L128 92 M72 88 L50 135 M128 92 L148 130 M95 155 L65 255 L45 380 M95 155 L130 255 L155 385"/></svg>`,
+      pose8: `<svg viewBox="0 0 200 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><circle cx="95" cy="150" r="20"/><path d="M95 170 L95 260 M70 190 L120 190 M70 190 L60 250 M120 190 L110 215 L95 175 M95 260 L140 310 L115 375 M95 260 L60 320 L135 375"/></svg>`,
+      cp1: `<svg viewBox="0 0 240 400" fill="none" stroke="#00ffcc" stroke-width="3" stroke-linecap="round"><circle cx="75" cy="40" r="18"/><path d="M75 58 L75 150 M50 85 L100 85 M75 150 L65 265 L60 385 M75 150 L90 265 L95 385"/><circle cx="155" cy="65" r="17" stroke="#ffaa00"/><path d="M155 82 L150 165 M100 85 L132 135 M132 105 L175 105 M150 165 L138 270 L135 385 M150 165 L168 270 L175 385" stroke="#ffaa00"/></svg>`,
+      cp2: `<svg viewBox="0 0 240 400" fill="none" stroke="#00ffcc" stroke-width="3" stroke-linecap="round"><circle cx="80" cy="38" r="18"/><path d="M80 56 L80 150 M55 82 L105 82 M105 82 L145 55 M80 150 L70 265 L68 385 M80 150 L95 265 L98 385"/><circle cx="145" cy="75" r="17" stroke="#ffaa00"/><path d="M142 92 L135 170 M115 110 L165 112 M135 170 L125 270 L122 385 M135 170 L152 270 L155 385" stroke="#ffaa00"/></svg>`,
+      cp3: `<svg viewBox="0 0 240 400" fill="none" stroke="#00ffcc" stroke-width="3" stroke-linecap="round"><circle cx="82" cy="42" r="18"/><path d="M82 60 L82 155 M58 85 L108 85 M82 155 L72 270 L70 385 M82 155 L95 270 L98 385"/><circle cx="152" cy="65" r="17" stroke="#ffaa00"/><path d="M152 82 L152 168 M128 105 L176 105 M152 168 L142 270 L140 385 M152 168 L165 270 L168 385" stroke="#ffaa00"/></svg>`,
+      cp4: `<svg viewBox="0 0 240 400" fill="none" stroke="#00ffcc" stroke-width="3.5" stroke-linecap="round"><circle cx="78" cy="110" r="24"/><path d="M40 210 Q78 155 115 210"/><circle cx="162" cy="125" r="22" stroke="#ffaa00"/><path d="M125 215 Q162 165 200 215" stroke="#ffaa00"/><path d="M105 155 C105 140 120 140 120 152 C120 140 135 140 135 155 C135 170 120 182 120 182 C120 182 105 170 105 155 Z" stroke="#ff4d4d"/></svg>`
     };
 
-    // 1. 初始化 MediaPipe Pose 模型
+    // 渲染分類按鈕
+    function renderCategory(catKey) {
+      modeGrid.innerHTML = '';
+      categories[catKey].forEach(item => {
+        const btn = document.createElement('button');
+        btn.className = 'mode-chip' + (item.id === activeMode ? ' active' : '');
+        btn.textContent = item.label;
+        btn.addEventListener('click', () => selectMode(item.id));
+        modeGrid.appendChild(btn);
+      });
+    }
+
+    document.querySelectorAll('.cat-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.cat-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        renderCategory(tab.dataset.cat);
+      });
+    });
+
+    const goldenDots = document.querySelectorAll('.golden-dot'), headLine = document.getElementById('head-space-line'), footLine = document.getElementById('foot-line'), fpLayer = document.getElementById('forced-perspective-layer');
+
+    function selectMode(mode) {
+      activeMode = mode;
+      document.querySelectorAll('.mode-chip').forEach(c => c.classList.toggle('active', c.textContent === getLabelById(mode)));
+
+      // 重置所有圖層
+      goldenDots.forEach(d => d.style.display = 'none');
+      headLine.style.display = 'none';
+      footLine.style.display = 'block';
+      fpLayer.style.display = 'none';
+      compSvgLayer.style.display = 'none';
+      poseContainer.style.display = 'none';
+      flipBtn.style.display = 'none';
+
+      if (mode === 'legs') {
+        headLine.style.display = 'block';
+      } else if (mode === 'golden') {
+        goldenDots.forEach(d => d.style.display = 'block');
+      } else if (mode === 'perspective') {
+        footLine.style.display = 'none';
+        fpLayer.style.display = 'block';
+      } else if (compSVGs[mode]) {
+        if (mode === 'cafe') footLine.style.display = 'none';
+        compSvgLayer.innerHTML = compSVGs[mode];
+        compSvgLayer.style.display = 'block';
+      } else if (poseSVGs[mode]) {
+        if (mode === 'cp4') footLine.style.display = 'none';
+        poseContainer.innerHTML = poseSVGs[mode];
+        poseContainer.style.display = 'flex';
+        flipBtn.style.display = 'block';
+      }
+    }
+
+    function getLabelById(id) {
+      for (const cat in categories) {
+        const found = categories[cat].find(i => i.id === id);
+        if (found) return found.label;
+      }
+      return '';
+    }
+    renderCategory('comp');
+    selectMode('legs');
+
+    flipBtn.addEventListener('click', () => {
+      isFlipped = !isFlipped;
+      poseContainer.style.transform = `translateX(-50%) scaleX(${isFlipped ? -1 : 1})`;
+    });
+
+    // 一鍵清場（按住隱藏所有輔助線，放開恢復）
+    cleanViewBtn.addEventListener('touchstart', (e) => { e.preventDefault(); overlay.style.opacity = '0'; aiCanvas.style.opacity = '0'; });
+    cleanViewBtn.addEventListener('touchend', () => { overlay.style.opacity = '1'; aiCanvas.style.opacity = '1'; });
+    cleanViewBtn.addEventListener('mousedown', () => { overlay.style.opacity = '0'; aiCanvas.style.opacity = '0'; });
+    cleanViewBtn.addEventListener('mouseup', () => { overlay.style.opacity = '1'; aiCanvas.style.opacity = '1'; });
+
+    // 初始化 MediaPipe Pose
     async function initMediaPipe() {
       try {
         const { PoseLandmarker, FilesetResolver } = window.MediaPipeVision;
@@ -286,9 +466,9 @@
           runningMode: "VIDEO",
           numPoses: 1
         });
-        aiToggleBtn.textContent = "🤖 開啟 AI 構圖偵測";
+        aiToggleBtn.textContent = "🤖 AI 偵測: 關";
       } catch (e) {
-        aiToggleBtn.textContent = "⚠️ AI 模型載入失敗 (僅用水平儀)";
+        aiToggleBtn.textContent = "⚠️ AI 載入失敗";
       }
     }
     if (window.MediaPipeVision) initMediaPipe();
@@ -299,7 +479,7 @@
       if (!poseLandmarker) return;
       aiEnabled = !aiEnabled;
       aiToggleBtn.classList.toggle('active', aiEnabled);
-      aiToggleBtn.textContent = aiEnabled ? "🟢 AI 構圖偵測：運行中" : "🤖 開啟 AI 構圖偵測";
+      aiToggleBtn.textContent = aiEnabled ? "🟢 AI 偵測: 開" : "🤖 AI 偵測: 關";
       if (!aiEnabled) {
         aiCtx.clearRect(0, 0, aiCanvas.width, aiCanvas.height);
         bigGuideArrow.style.display = 'none';
@@ -308,21 +488,39 @@
       }
     });
 
-    // 2. 開啟後置相機
-    async function initCamera() {
+    // 達標自動倒數快門開關
+    autoSnapBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      autoSnapEnabled = !autoSnapEnabled;
+      autoSnapBtn.classList.toggle('active', autoSnapEnabled);
+      autoSnapBtn.textContent = autoSnapEnabled ? "⏱️ 自動拍: 開" : "⏱️ 達標自動拍: 關";
+      perfectStartTime = null;
+    });
+
+    // 相機啟動與前後鏡頭切換
+    async function startCamera() {
+      if (video.srcObject) {
+        video.srcObject.getTracks().forEach(t => t.stop());
+      }
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { exact: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          video: { facingMode: { exact: facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 } },
           audio: false
-        }).catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }));
+        }).catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: facingMode }, audio: false }));
         video.srcObject = stream;
+        video.style.transform = facingMode === "user" ? `scaleX(-1) scale(${currentZoom})` : `scale(${currentZoom})`;
       } catch (err) {
-        statusText.textContent = '請允許相機權限並重新整理網頁';
+        statusText.textContent = '請允許相機權限並重新整理';
       }
     }
-    initCamera();
+    startCamera();
 
-    // 3. 啟動陀螺儀
+    switchCamBtn.addEventListener('click', () => {
+      facingMode = facingMode === "environment" ? "user" : "environment";
+      startCamera();
+    });
+
+    // 陀螺儀啟動與處理
     async function enableGyro() {
       if (gyroStarted) return;
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
@@ -348,27 +546,54 @@
       const isLevel = Math.abs(currentRoll) <= 3;
       levelBar.style.backgroundColor = isLevel ? '#00ff88' : '#ffaa00';
 
-      // 若未開啟 AI，則由陀螺儀主導上方提示
       if (!aiEnabled) {
-        updateStatusByGyro(isLevel);
+        let isPerfect = false;
+        if (currentTilt < 2) {
+          statusBox.style.borderColor = '#ff4d4d'; arrowIcon.textContent = '⬆️'; statusText.textContent = `鏡頭太高！蹲低微仰 (${currentTilt}°)`;
+        } else if (currentTilt > 15) {
+          statusBox.style.borderColor = '#ffaa00'; arrowIcon.textContent = '⬇️'; statusText.textContent = `仰角過大，鏡頭壓低 (${currentTilt}°)`;
+        } else if (!isLevel) {
+          statusBox.style.borderColor = '#ffaa00'; arrowIcon.textContent = currentRoll > 0 ? '↺' : '↻'; statusText.textContent = '手機歪了，對齊水平線';
+        } else {
+          statusBox.style.borderColor = '#00ff88'; arrowIcon.textContent = '✨'; statusText.textContent = `完美大長腿角度！按下快門 (${currentTilt}°)`;
+          isPerfect = true;
+        }
+        handlePerfectState(isPerfect);
       }
     }
 
-    function updateStatusByGyro(isLevel) {
-      shutterBtn.classList.remove('perfect');
-      if (currentTilt < 2) {
-        statusBox.style.borderColor = '#ff4d4d'; arrowIcon.textContent = '⬆️'; statusText.textContent = `鏡頭太高！請蹲低微仰 (${currentTilt}°)`;
-      } else if (currentTilt > 15) {
-        statusBox.style.borderColor = '#ffaa00'; arrowIcon.textContent = '⬇️'; statusText.textContent = `仰角過大，鏡頭壓低 (${currentTilt}°)`;
-      } else if (!isLevel) {
-        statusBox.style.borderColor = '#ffaa00'; arrowIcon.textContent = currentRoll > 0 ? '↺' : '↻'; statusText.textContent = '手機拿歪囉，對齊中央水平線';
-      } else {
-        statusBox.style.borderColor = '#00ff88'; arrowIcon.textContent = '✨'; statusText.textContent = `完美大長腿角度！按下快門 (${currentTilt}°)`;
-        shutterBtn.classList.add('perfect');
+    function handlePerfectState(isPerfect) {
+      shutterBtn.classList.toggle('perfect', isPerfect);
+      if (autoSnapEnabled && isPerfect && !isCountingDown && previewModal.style.display !== 'flex') {
+        if (!perfectStartTime) perfectStartTime = Date.now();
+        else if (Date.now() - perfectStartTime > 1200) {
+          triggerAutoCountdown();
+        }
+      } else if (!isPerfect) {
+        perfectStartTime = null;
       }
     }
 
-    // 4. AI 即時人體偵測與構圖箭頭計算迴圈
+    function triggerAutoCountdown() {
+      isCountingDown = true;
+      let count = 3;
+      countdownDisplay.textContent = count;
+      countdownDisplay.style.display = 'block';
+      const timer = setInterval(() => {
+        count--;
+        if (count > 0) {
+          countdownDisplay.textContent = count;
+        } else {
+          clearInterval(timer);
+          countdownDisplay.style.display = 'none';
+          isCountingDown = false;
+          perfectStartTime = null;
+          takePhoto();
+        }
+      }, 800);
+    }
+
+    // AI 偵測與箭頭引導迴圈
     async function predictWebcam() {
       if (!aiEnabled) return;
       if (video.readyState >= 2 && video.currentTime !== lastVideoTime) {
@@ -386,44 +611,29 @@
           bigGuideArrow.style.display = 'none';
           statusBox.style.borderColor = '#ffaa00';
           arrowIcon.textContent = '🔍';
-          statusText.textContent = '請將女友全身帶入鏡頭畫面中';
-          shutterBtn.classList.remove('perfect');
+          statusText.textContent = '請將人物全身帶入畫面中';
+          handlePerfectState(false);
         }
       }
       requestAnimationFrame(predictWebcam);
     }
 
-    // 繪製極簡關鍵點（頭頂、肩膀、髖部、雙腳踝）
     function drawSkeleton(lm) {
       const w = aiCanvas.width, h = aiCanvas.height;
-      const keyIndices = [0, 11, 12, 23, 24, 27, 28, 31, 32];
+      const keyIndices = [0, 11, 12, 23, 24, 27, 28];
       aiCtx.fillStyle = '#00ffcc';
       keyIndices.forEach(idx => {
         if (lm[idx] && lm[idx].visibility > 0.5) {
+          const drawX = facingMode === "user" ? (1 - lm[idx].x) * w : lm[idx].x * w;
           aiCtx.beginPath();
-          aiCtx.arc(lm[idx].x * w, lm[idx].y * h, 5, 0, 2 * Math.PI);
+          aiCtx.arc(drawX, lm[idx].y * h, 5, 0, 2 * Math.PI);
           aiCtx.fill();
         }
       });
-
-      // 畫出腳底連線提示
-      if (lm[27] && lm[28] && lm[27].visibility > 0.5 && lm[28].visibility > 0.5) {
-        const footY = Math.max(lm[27].y, lm[28].y) * h;
-        aiCtx.strokeStyle = '#00ffcc';
-        aiCtx.lineWidth = 2;
-        aiCtx.beginPath();
-        aiCtx.moveTo(w * 0.25, footY);
-        aiCtx.lineTo(w * 0.75, footY);
-        aiCtx.stroke();
-      }
     }
 
-    // 核心 Python 邏輯翻譯：判斷切腳、距離太近/太遠、左右偏移與仰角
     function analyzeComposition(lm) {
-      const nose = lm[0];
-      const leftAnkle = lm[27], rightAnkle = lm[28];
-      const leftHip = lm[23], rightHip = lm[24];
-
+      const nose = lm[0], leftAnkle = lm[27], rightAnkle = lm[28], leftHip = lm[23], rightHip = lm[24];
       const hasFeet = (leftAnkle && leftAnkle.visibility > 0.5) || (rightAnkle && rightAnkle.visibility > 0.5);
       const footY = hasFeet ? Math.max(leftAnkle.y, rightAnkle.y) : 1.0;
       const headY = nose ? Math.max(0, nose.y - 0.06) : 0.2;
@@ -431,68 +641,38 @@
       const bodyHeightRatio = footY - headY;
 
       bigGuideArrow.style.display = 'block';
-      shutterBtn.classList.remove('perfect');
+      let isPerfect = false;
 
-      // 優先級 1：腳被切掉或太貼底邊 (> 0.85)
-      if (!hasFeet || footY > 0.85) {
-        statusBox.style.borderColor = '#ff4d4d';
-        arrowIcon.textContent = '⬇️';
-        statusText.textContent = '腳快切到了！鏡頭往下壓 / 退後一步';
-        bigGuideArrow.textContent = '⬇️';
-        bigGuideArrow.style.color = '#ff4d4d';
-      }
-      // 優先級 2：人太小 / 站太遠 (全身佔畫面高度 < 42%)
-      else if (bodyHeightRatio < 0.42) {
-        statusBox.style.borderColor = '#ffaa00';
-        arrowIcon.textContent = '👣';
-        statusText.textContent = '女友太小囉！請往前走兩步或放大倍率';
-        bigGuideArrow.textContent = '⬆️';
-        bigGuideArrow.style.color = '#ffaa00';
-      }
-      // 優先級 3：人太大 / 頭頂太擠 (headY < 0.15)
-      else if (headY < 0.14) {
-        statusBox.style.borderColor = '#ffaa00';
-        arrowIcon.textContent = '👣';
-        statusText.textContent = '頭頂留白太少！請往後退一步';
-        bigGuideArrow.textContent = '⬇️';
-        bigGuideArrow.style.color = '#ffaa00';
-      }
-      // 優先級 4：人物偏左或偏右 (不在畫面中央 0.35 ~ 0.65 區間)
-      else if (centerX < 0.35) {
-        statusBox.style.borderColor = '#ffaa00';
-        arrowIcon.textContent = '⬅️';
-        statusText.textContent = '人物偏左，鏡頭往左移一點';
-        bigGuideArrow.textContent = '⬅️';
-        bigGuideArrow.style.color = '#ffaa00';
+      if (!hasFeet || footY > 0.80) {
+        statusBox.style.borderColor = '#ff4d4d'; arrowIcon.textContent = '⬇️'; statusText.textContent = '腳快切到了！鏡頭往下壓 / 退後';
+        bigGuideArrow.textContent = '⬇️'; bigGuideArrow.style.color = '#ff4d4d';
+      } else if (bodyHeightRatio < 0.40) {
+        statusBox.style.borderColor = '#ffaa00'; arrowIcon.textContent = '👣'; statusText.textContent = '人物太小！請往前走或放大倍率';
+        bigGuideArrow.textContent = '⬆️'; bigGuideArrow.style.color = '#ffaa00';
+      } else if (headY < 0.14) {
+        statusBox.style.borderColor = '#ffaa00'; arrowIcon.textContent = '👣'; statusText.textContent = '頭頂留白太少！請往後退一步';
+        bigGuideArrow.textContent = '⬇️'; bigGuideArrow.style.color = '#ffaa00';
+      } else if (centerX < 0.35) {
+        statusBox.style.borderColor = '#ffaa00'; arrowIcon.textContent = '⬅️'; statusText.textContent = '人物偏左，鏡頭往左移一點';
+        bigGuideArrow.textContent = '⬅️'; bigGuideArrow.style.color = '#ffaa00';
       } else if (centerX > 0.65) {
-        statusBox.style.borderColor = '#ffaa00';
-        arrowIcon.textContent = '➡️';
-        statusText.textContent = '人物偏右，鏡頭往右移一點';
-        bigGuideArrow.textContent = '➡️';
-        bigGuideArrow.style.color = '#ffaa00';
-      }
-      // 優先級 5：仰角檢查 (若已啟動陀螺儀)
-      else if (gyroStarted && currentTilt < 2) {
-        statusBox.style.borderColor = '#ff4d4d';
-        arrowIcon.textContent = '⬆️';
-        statusText.textContent = `位置對了！再蹲低微仰拍大長腿 (${currentTilt}°)`;
-        bigGuideArrow.textContent = '⤴️';
-        bigGuideArrow.style.color = '#ff4d4d';
-      }
-      // 全部條件完美達標！
-      else {
+        statusBox.style.borderColor = '#ffaa00'; arrowIcon.textContent = '➡️'; statusText.textContent = '人物偏右，鏡頭往右移一點';
+        bigGuideArrow.textContent = '➡️'; bigGuideArrow.style.color = '#ffaa00';
+      } else if (gyroStarted && currentTilt < 2 && facingMode === "environment") {
+        statusBox.style.borderColor = '#ff4d4d'; arrowIcon.textContent = '⬆️'; statusText.textContent = `位置對了！蹲低微仰拍長腿 (${currentTilt}°)`;
+        bigGuideArrow.textContent = '⤴️'; bigGuideArrow.style.color = '#ff4d4d';
+      } else {
         bigGuideArrow.style.display = 'none';
-        statusBox.style.borderColor = '#00ff88';
-        arrowIcon.textContent = '✨';
-        statusText.textContent = '構圖與大長腿比例完美！快按快門！';
-        shutterBtn.classList.add('perfect');
+        statusBox.style.borderColor = '#00ff88'; arrowIcon.textContent = '✨'; statusText.textContent = '構圖與大長腿比例完美！';
+        isPerfect = true;
       }
+      handlePerfectState(isPerfect);
     }
 
-    // 5. 雙指縮放與快捷倍率
+    // 雙指縮放與快捷倍率
     function setZoom(z) {
       currentZoom = Math.min(Math.max(z, 1), 3);
-      video.style.transform = `scale(${currentZoom})`;
+      video.style.transform = facingMode === "user" ? `scaleX(-1) scale(${currentZoom})` : `scale(${currentZoom})`;
       aiCanvas.style.transform = `scale(${currentZoom})`;
       document.querySelectorAll('.zoom-btn').forEach(b => b.classList.toggle('active', Math.abs(parseFloat(b.dataset.zoom) - currentZoom) < 0.2));
     }
@@ -507,34 +687,27 @@
     });
     document.getElementById('camera-wrapper').addEventListener('touchend', () => { initialPinchDistance = null; });
 
-    // 6. 雙排 8 宮格功能切換
-    const goldenDots = document.querySelectorAll('.golden-dot'), headLine = document.getElementById('head-space-line'), footLine = document.getElementById('foot-line'), fpLayer = document.getElementById('forced-perspective-layer');
-    document.querySelectorAll('.mode-chip').forEach(chip => {
-      chip.addEventListener('click', () => {
-        document.querySelectorAll('.mode-chip').forEach(c => c.classList.remove('active'));
-        chip.classList.add('active');
-        const mode = chip.dataset.mode;
-        goldenDots.forEach(d => d.style.display = 'none'); headLine.style.display = 'none'; footLine.style.display = 'block'; fpLayer.style.display = 'none'; poseContainer.style.display = 'none'; flipBtn.style.display = 'none';
-        if (mode === 'legs') headLine.style.display = 'block';
-        else if (mode === 'golden') goldenDots.forEach(d => d.style.display = 'block');
-        else if (mode === 'perspective') { footLine.style.display = 'none'; fpLayer.style.display = 'block'; }
-        else if (poseSVGs[mode]) { poseContainer.innerHTML = poseSVGs[mode]; poseContainer.style.display = 'flex'; flipBtn.style.display = 'block'; }
-      });
-    });
-
-    flipBtn.addEventListener('click', () => {
-      isFlipped = !isFlipped;
-      poseContainer.style.transform = `translateX(-50%) scaleX(${isFlipped ? -1 : 1})`;
-    });
-
-    // 7. 拍照存圖 (只擷取純淨相機畫面，不含輔助線與 AI 圓點)
-    shutterBtn.addEventListener('click', () => {
+    // 拍照存圖
+    function takePhoto() {
       const vw = video.videoWidth, vh = video.videoHeight;
       canvas.width = vw; canvas.height = vh;
+      const ctx = canvas.getContext('2d');
       const sw = vw / currentZoom, sh = vh / currentZoom;
-      canvas.getContext('2d').drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, vw, vh);
-      canvas.toBlob((blob) => { currentBlob = blob; capturedImg.src = URL.createObjectURL(blob); previewModal.style.display = 'flex'; }, 'image/jpeg', 0.95);
-    });
+
+      if (facingMode === "user") {
+        ctx.translate(vw, 0);
+        ctx.scale(-1, 1);
+      }
+      ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, vw, vh);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+      canvas.toBlob((blob) => {
+        currentBlob = blob;
+        capturedImg.src = URL.createObjectURL(blob);
+        previewModal.style.display = 'flex';
+      }, 'image/jpeg', 0.95);
+    }
+    shutterBtn.addEventListener('click', takePhoto);
 
     retakeBtn.addEventListener('click', () => { previewModal.style.display = 'none'; });
     shareBtn.addEventListener('click', async () => {
