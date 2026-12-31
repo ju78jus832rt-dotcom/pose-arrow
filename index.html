@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>PoseArrow - 智慧構圖相機</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    body, html { width: 100%; height: 100%; background: #000; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+    
+    #camera-stream { position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+    #overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+    
+    .grid-line { position: absolute; background: rgba(255, 255, 255, 0.2); }
+    .v-1 { left: 33.33%; top: 0; width: 1px; height: 100%; }
+    .v-2 { left: 66.66%; top: 0; width: 1px; height: 100%; }
+    .h-1 { top: 33.33%; left: 0; width: 100%; height: 1px; }
+    .h-2 { top: 66.66%; left: 0; width: 100%; height: 1px; }
+
+    #foot-line {
+      position: absolute; bottom: 16%; left: 10%; width: 80%;
+      border-bottom: 2px dashed #00ffcc;
+      text-align: center; padding-bottom: 4px;
+      font-size: 13px; font-weight: 600; color: #00ffcc;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+    }
+
+    #level-bar {
+      position: absolute; top: 50%; left: 50%; width: 140px; height: 2px;
+      background: #ffaa00; transform: translate(-50%, -50%);
+      transition: background-color 0.2s;
+    }
+    #level-center {
+      position: absolute; top: 50%; left: 50%; width: 10px; height: 10px;
+      border: 2px solid #fff; border-radius: 50%; transform: translate(-50%, -50%);
+    }
+
+    #status-box {
+      position: fixed; top: env(safe-area-inset-top, 40px); margin-top: 15px;
+      left: 50%; transform: translateX(-50%); z-index: 10;
+      background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(8px);
+      padding: 12px 22px; border-radius: 30px; border: 2px solid #ff4d4d;
+      display: flex; align-items: center; gap: 10px;
+      font-size: 16px; font-weight: 700; white-space: nowrap;
+      transition: all 0.2s ease;
+    }
+    #arrow-icon { font-size: 22px; }
+
+    #controls {
+      position: fixed; bottom: 0; left: 0; width: 100%; height: 120px;
+      padding-bottom: env(safe-area-inset-bottom, 20px);
+      display: flex; justify-content: center; align-items: center; z-index: 10;
+      background: linear-gradient(to top, rgba(0,0,0,0.7), transparent);
+    }
+    #shutter-btn {
+      width: 72px; height: 72px; border-radius: 50%;
+      background: #fff; border: 5px solid rgba(255,255,255,0.4);
+      cursor: pointer; transition: transform 0.1s;
+    }
+    #shutter-btn:active { transform: scale(0.9); }
+
+    #start-screen {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: #111; z-index: 100; display: flex; flex-direction: column;
+      justify-content: center; align-items: center; padding: 30px; text-align: center;
+    }
+    #start-btn {
+      margin-top: 25px; padding: 16px 36px; font-size: 18px; font-weight: bold;
+      background: #00ffcc; color: #000; border: none; border-radius: 30px; cursor: pointer;
+    }
+
+    #preview-modal {
+      display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.95); z-index: 50; flex-direction: column;
+      justify-content: center; align-items: center; padding: 20px;
+    }
+    #captured-img { max-width: 100%; max-height: 72%; border-radius: 12px; border: 1px solid #333; }
+    .preview-tip { margin: 14px 0; font-size: 15px; color: #00ffcc; font-weight: bold; }
+    .btn-group { display: flex; gap: 15px; }
+    .action-btn { padding: 12px 24px; border-radius: 25px; border: none; font-size: 15px; font-weight: bold; }
+    #retake-btn { background: #333; color: #fff; }
+    #share-btn { background: #00ffcc; color: #000; }
+  </style>
+</head>
+<body>
+
+  <div id="start-screen">
+    <h1 style="font-size: 28px; margin-bottom: 10px;">PoseArrow</h1>
+    <p style="color: #aaa; font-size: 15px; line-height: 1.5;">專為拍出大長腿設計的構圖相機<br>請點擊下方按鈕授權相機與水平儀感測器</p>
+    <button id="start-btn">啟動構圖相機</button>
+  </div>
+
+  <div id="status-box">
+    <span id="arrow-icon">⬆️</span>
+    <span id="status-text">請將手機微仰拍全身</span>
+  </div>
+
+  <video id="camera-stream" autoplay playsinline></video>
+
+  <div id="overlay">
+    <div class="grid-line v-1"></div>
+    <div class="grid-line v-2"></div>
+    <div class="grid-line h-1"></div>
+    <div class="grid-line h-2"></div>
+    <div id="level-center"></div>
+    <div id="level-bar"></div>
+    <div id="foot-line">女友腳尖請對齊此虛線</div>
+  </div>
+
+  <div id="controls">
+    <button id="shutter-btn"></button>
+  </div>
+
+  <div id="preview-modal">
+    <img id="captured-img" alt="拍攝結果">
+    <div class="preview-tip">長按上方照片可「儲存到相簿」</div>
+    <div class="btn-group">
+      <button id="retake-btn" class="action-btn">重拍一張</button>
+      <button id="share-btn" class="action-btn">分享 / 儲存</button>
+    </div>
+  </div>
+
+  <canvas id="canvas" style="display:none;"></canvas>
+
+  <script>
+    const startScreen = document.getElementById('start-screen');
+    const startBtn = document.getElementById('start-btn');
+    const video = document.getElementById('camera-stream');
+    const statusBox = document.getElementById('status-box');
+    const arrowIcon = document.getElementById('arrow-icon');
+    const statusText = document.getElementById('status-text');
+    const levelBar = document.getElementById('level-bar');
+    const shutterBtn = document.getElementById('shutter-btn');
+    const previewModal = document.getElementById('preview-modal');
+    const capturedImg = document.getElementById('captured-img');
+    const retakeBtn = document.getElementById('retake-btn');
+    const shareBtn = document.getElementById('share-btn');
+    const canvas = document.getElementById('canvas');
+
+    let currentBlob = null;
+
+    startBtn.addEventListener('click', async () => {
+      try {
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          const permission = await DeviceOrientationEvent.requestPermission();
+          if (permission === 'granted') {
+            window.addEventListener('deviceorientation', handleOrientation);
+          }
+        } else {
+          window.addEventListener('deviceorientation', handleOrientation);
+        }
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { exact: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: false
+        }).catch(() => {
+          return navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+        });
+
+        video.srcObject = stream;
+        startScreen.style.display = 'none';
+      } catch (err) {
+        alert('無法啟動相機，請確認是否在 HTTPS 網址下開啟並允許相機權限：' + err.message);
+      }
+    });
+
+    function handleOrientation(event) {
+      const beta = event.beta;
+      const gamma = event.gamma;
+      if (beta === null || gamma === null) return;
+
+      const tiltAngle = Math.round(beta - 90);
+      const rollAngle = Math.round(gamma);
+
+      levelBar.style.transform = `translate(-50%, -50%) rotate(${-rollAngle}deg)`;
+      const isLevel = Math.abs(rollAngle) <= 3;
+      levelBar.style.backgroundColor = isLevel ? '#00ff88' : '#ffaa00';
+
+      if (tiltAngle < 2) {
+        statusBox.style.borderColor = '#ff4d4d';
+        arrowIcon.textContent = '⬆️';
+        statusText.textContent = `鏡頭太高！請蹲低微仰 (${tiltAngle}°)`;
+      } else if (tiltAngle > 15) {
+        statusBox.style.borderColor = '#ffaa00';
+        arrowIcon.textContent = '⬇️';
+        statusText.textContent = `仰角過大，鏡頭稍微壓低 (${tiltAngle}°)`;
+      } else if (!isLevel) {
+        statusBox.style.borderColor = '#ffaa00';
+        arrowIcon.textContent = rollAngle > 0 ? '↺' : '↻';
+        statusText.textContent = '手機拿歪囉，請對齊中央水平線';
+      } else {
+        statusBox.style.borderColor = '#00ff88';
+        arrowIcon.textContent = '✨';
+        statusText.textContent = `完美大長腿角度！按下快門 (${tiltAngle}°)`;
+      }
+    }
+
+    shutterBtn.addEventListener('click', () => {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      canvas.toBlob((blob) => {
+        currentBlob = blob;
+        const url = URL.createObjectURL(blob);
+        capturedImg.src = url;
+        previewModal.style.display = 'flex';
+      }, 'image/jpeg', 0.95);
+    });
+
+    retakeBtn.addEventListener('click', () => {
+      previewModal.style.display = 'none';
+    });
+
+    shareBtn.addEventListener('click', async () => {
+      if (!currentBlob) return;
+      const file = new File([currentBlob], `PoseArrow_${Date.now()}.jpg`, { type: 'image/jpeg' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: 'PoseArrow 構圖照片' });
+        } catch (err) {}
+      } else {
+        alert('請直接用手指「長按上方照片」即可儲存到 iPhone 相簿！');
+      }
+    });
+  </script>
+</body>
+</html>
